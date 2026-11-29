@@ -33,13 +33,11 @@ export ENV=staging
 
 ## pytest Configuration
 
-You can configure pytest using `pytest.ini`:
+The shared pytest configuration is in `pyproject.toml`. Configure project-specific
+report settings using `project_settings.ini` as described in the main README.
+Avoid adding a `pytest.ini` that would override the template's shared settings.
 
-```ini
-[pytest]
-addopts = -v
-testpaths = tests
-```
+For a one-off verbose run, use `poetry run pytest -v`.
 
 ---
 
@@ -51,11 +49,8 @@ Enable parallel execution with:
 poetry run pytest -n auto
 ```
 
-Requires:
-
-```bash
-pip install pytest-xdist
-```
+`pytest-xdist` is included in the development dependencies installed by
+`poetry install`.
 
 ---
 
@@ -64,7 +59,7 @@ pip install pytest-xdist
 Test artifacts are automatically generated under:
 
 ```text
-artifacts/YYYY-MM-DD/run_HHMMSS/
+artifacts/YYYY-MM-DD/run_HHMMSS_<unique-id>/
 ```
 
 Includes:
@@ -87,9 +82,12 @@ poetry run pytest --a11y
 Optional configurations:
 
 ```bash
-poetry run pytest --a11y --a11y-dir ./reports
+poetry run pytest --a11y --artifacts-dir reports
 poetry run pytest --a11y --a11y-standard wcag2aa
 ```
+
+The template supplies the a11y session directory under the artifact run root,
+so `--a11y-dir` does not override it here.
 
 ---
 

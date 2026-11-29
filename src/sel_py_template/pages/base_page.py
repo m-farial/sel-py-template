@@ -162,18 +162,22 @@ class BasePage:
             self.logger.error(msg)
             raise PageError(msg) from e
 
-    def wait_for(self, locator: Locator, timeout: int = 10) -> WebElement:
-        """Wait until the element is present in the DOM and return it."""
-        self.logger.debug(f"Waiting for element {locator} (timeout={timeout})")
+    def wait_for(self, locator: Locator, timeout: int | None = None) -> WebElement:
+        """Wait for an element, using the page timeout unless overridden."""
+        wait_time = self.timeout if timeout is None else timeout
+        self.logger.debug(f"Waiting for element {locator} (timeout={wait_time})")
         try:
             self.logger.debug(
-                "Waiting for presence of locator=%s using timeout=%ss", locator, timeout
+                "Waiting for presence of locator=%s using timeout=%ss",
+                locator,
+                wait_time,
             )
-            element = self.wait.until(ec.presence_of_element_located(locator))
+            wait: WebDriverWait[WebDriver] = WebDriverWait(self.driver, wait_time)
+            element = wait.until(ec.presence_of_element_located(locator))
             self.logger.debug("Element located successfully: %s", locator)
             return element
         except TimeoutException as e:
-            msg = f"Timed out waiting for element {locator[0]}={locator[1]} after {timeout}s"
+            msg = f"Timed out waiting for element {locator[0]}={locator[1]} after {wait_time}s"
             self.logger.error(msg)
             raise ElementNotFoundError(msg) from e
 

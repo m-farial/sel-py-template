@@ -19,6 +19,7 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.10"
+  POETRY_INSTALLER_PARALLEL: "false"
 
 jobs:
   unit-tests:

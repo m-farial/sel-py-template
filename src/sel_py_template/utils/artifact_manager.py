@@ -2,7 +2,36 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+import hashlib
 from pathlib import Path
+import sys
+from uuid import uuid4
+
+_MAX_FILENAME_BYTES = 255
+_WINDOWS_MAX_PATH_UNITS = 259
+
+
+def limit_artifact_name(
+    name: str, directory: Path, suffix: str, *, prefix: str = ""
+) -> str:
+    """Limit a filename's readable part while retaining a unique identity."""
+    limit = _MAX_FILENAME_BYTES
+    if sys.platform == "win32":
+        directory_units = len(str(directory.resolve()).encode("utf-16-le")) // 2
+        limit = min(limit, _WINDOWS_MAX_PATH_UNITS - directory_units - 1)
+    encoded_name = name.encode("utf-8")
+    available = limit - len((prefix + suffix).encode("utf-8"))
+    if available < 0:
+        raise OSError(f"Artifact directory or filename suffix is too long: {directory}")
+    if len(encoded_name) > available and not prefix:
+        prefix = hashlib.sha256(encoded_name).hexdigest()[:16] + "_"
+        available -= len(prefix)
+        if available < 0:
+            raise OSError(
+                f"Artifact directory is too long for a unique name: {directory}"
+            )
+    # Ignore only a partial UTF-8 character at the truncation boundary.
+    return prefix + encoded_name[:available].decode("utf-8", errors="ignore")
 
 
 @dataclass(slots=True)
@@ -68,7 +97,7 @@ class ArtifactManager:
 
     The structure is organized as:
 
-    ``base_dir / YYYY-MM-DD / run_HHMMSS``
+    ``base_dir / YYYY-MM-DD / run_HHMMSS_<unique-id>``
 
     The run root contains the session log file directly, while report-specific assets are
     grouped under ``pytest_html`` and ``a11y`` folders.
@@ -81,6 +110,8 @@ class ArtifactManager:
         browser: str,
         a11y_enabled: bool = False,
         now: datetime | None = None,
+        run_id: str | None = None,
+        worker_id: str | None = None,
     ) -> None:
         """Initialize the artifact manager.
 
@@ -89,11 +120,15 @@ class ArtifactManager:
             browser: Browser label used in the session log filename.
             a11y_enabled: Whether accessibility-specific folders should be created.
             now: Optional datetime override for deterministic tests.
+            run_id: Shared run identifier, generated when omitted.
+            worker_id: Optional xdist worker identifier.
         """
         self.config = config
         self.browser = browser
         self.a11y_enabled = a11y_enabled
         self.now = now or datetime.now()
+        self.run_id = run_id or uuid4().hex
+        self.worker_id = worker_id
         self._producers: dict[str, ArtifactProducer] = {}
         self._producer_dirs: dict[str, dict[str, Path]] = {}
         self.paths = self._build_paths()
@@ -104,12 +139,17 @@ class ArtifactManager:
         if self.config.create_daily_folder:
             daily_root = daily_root / self.now.strftime("%Y-%m-%d")
 
-        run_name = (
+        run_prefix = (
             f"run_{self.now.strftime('%H%M%S')}"
             if self.config.timestamped_runs
             else "run"
         )
-        run_root = daily_root / run_name
+        session_root = daily_root / f"{run_prefix}_{self.run_id}"
+        run_root = (
+            session_root / "workers" / self.worker_id
+            if self.worker_id
+            else session_root
+        )
 
         log_file = (
             run_root / f"{self.browser}_test_run_{self.now.strftime('%H-%M-%S')}.log"
@@ -129,7 +169,12 @@ class ArtifactManager:
             pytest_html_report=pytest_html_dir / self.config.pytest_html_filename,
             pytest_metadata_file=pytest_html_dir / self.config.pytest_metadata_filename,
             failure_screenshots_dir=(
-                pytest_html_dir / self.config.failure_screenshots_dirname
+                session_root
+                / self.config.pytest_html_dirname
+                / self.config.failure_screenshots_dirname
+                / self.worker_id
+                if self.worker_id
+                else pytest_html_dir / self.config.failure_screenshots_dirname
             ),
             a11y_dir=a11y_dir,
             a11y_html_report=a11y_dir / self.config.a11y_html_filename,
@@ -240,7 +285,13 @@ class ArtifactManager:
     ) -> Path:
         """Return the failure screenshot path for a given test."""
         suffix = f"_{timestamp}" if timestamp else ""
-        filename = f"{self.sanitize_nodeid(nodeid)}{suffix}.png"
+        suffix += ".png"
+        filename = (
+            limit_artifact_name(
+                self.sanitize_nodeid(nodeid), self.paths.failure_screenshots_dir, suffix
+            )
+            + suffix
+        )
         return self.paths.failure_screenshots_dir / filename
 
     def failure_log_path(self, nodeid: str, timestamp: str | None = None) -> Path:
@@ -250,7 +301,13 @@ class ArtifactManager:
         to discover next to the main session log.
         """
         suffix = f"_{timestamp}" if timestamp else ""
-        filename = f"{self.sanitize_nodeid(nodeid)}{suffix}_failure.log"
+        suffix += "_failure.log"
+        filename = (
+            limit_artifact_name(
+                self.sanitize_nodeid(nodeid), self.paths.run_root, suffix
+            )
+            + suffix
+        )
         return self.paths.run_root / filename
 
     def get_extra_dir(self, name: str, create: bool = True) -> Path:

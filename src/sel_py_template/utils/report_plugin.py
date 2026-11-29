@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from datetime import datetime
+import hashlib
 import json
 import logging
 import logging.config
@@ -219,13 +220,8 @@ class ReportPlugin:
                 if config:
                     pm = getattr(config, "pluginmanager", None)
                     html_plus_enabled = bool(
-                        (
-                            pm
-                            and (
-                                pm.hasplugin("pytest_html_plus") or pm.hasplugin("html")
-                            )
-                        )
-                        or getattr(config.option, "html_output", None)
+                        pm
+                        and (pm.hasplugin("pytest_html_plus") or pm.hasplugin("html"))
                     )
 
                 self.session_logger.debug(
@@ -236,16 +232,28 @@ class ReportPlugin:
                 )
 
                 if driver and not html_plus_enabled:
+                    identity = hashlib.sha256(report.nodeid.encode()).hexdigest()[:16]
                     screenshot_path = self.artifact_manager.failure_screenshot_path(
-                        item.name,
+                        f"{identity}_{report.nodeid}",
                         timestamp,
                     )
-                    driver.save_screenshot(str(screenshot_path))
-                    report._screenshot_path = str(screenshot_path).replace("\\", "/")
-                    self.session_logger.info(
-                        ">> Screenshot saved to: %s",
-                        report._screenshot_path,
-                    )
+                    try:
+                        if driver.save_screenshot(str(screenshot_path)):
+                            report._screenshot_path = str(screenshot_path).replace(
+                                "\\", "/"
+                            )
+                            self.session_logger.info(
+                                ">> Screenshot saved to: %s",
+                                report._screenshot_path,
+                            )
+                        else:
+                            self.session_logger.warning(
+                                "Failed to save screenshot: %s", screenshot_path
+                            )
+                    except Exception as error:
+                        self.session_logger.warning(
+                            "Failed to capture screenshot: %s", error
+                        )
 
                 log_path = self.artifact_manager.failure_log_path(item.name, timestamp)
                 with log_path.open("w", encoding="utf-8") as file_handle:

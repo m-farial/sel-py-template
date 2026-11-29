@@ -60,7 +60,7 @@ If tests fail with `-n auto`:
 Ensure the flag is used:
 
 ```bash
-pytest --a11y
+poetry run pytest --a11y
 ```
 
 Without the flag, reports are not created.
@@ -81,11 +81,11 @@ Check:
 
 If you see module import errors:
 
-* verify Poetry environment is active
-* run:
+* verify dependencies are installed in the Poetry environment
+* check the package import:
 
 ```bash
-poetry shell
+poetry run python -c "import sel_py_template"
 ```
 
 ---
@@ -104,13 +104,13 @@ If pytest cannot find a fixture:
 Run with verbose output:
 
 ```bash
-pytest -v
+poetry run pytest -v
 ```
 
 Use debugger:
 
 ```bash
-pytest --pdb
+poetry run pytest --pdb
 ```
 
 Add breakpoints:
@@ -145,5 +145,5 @@ Most issues fall into:
 Start debugging with:
 
 ```bash
-pytest -v --pdb
+poetry run pytest -v --pdb
 ```

@@ -9,10 +9,18 @@ import pytest
 from selenium.common.exceptions import (
     ElementClickInterceptedException,
     StaleElementReferenceException,
+    WebDriverException,
 )
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
-from template_tests.unit.conftest import DEFAULT_TIMEOUT, LOCATOR
+from template_tests.unit.conftest import (
+    DEFAULT_TIMEOUT,
+    LOCATOR,
+    FakeWebDriver,
+    FakeWebElement,
+)
+
+from sel_py_template.pages.base_page import BasePage, ElementInteractionError
 
 _MODULE = "sel_py_template.ui.elements"
 
@@ -191,6 +199,63 @@ class TestBoundElementInteractions:
             bound_mock.click_retry()
             mock_sleep.assert_called_once_with(0.5)
         assert mock_page.click.call_count == 2
+
+    @pytest.mark.parametrize(
+        "exception_cls",
+        [ElementClickInterceptedException, StaleElementReferenceException],
+    )
+    def test_click_retry_through_real_page(
+        self,
+        mock_base_page: BasePage,
+        driver: FakeWebDriver,
+        exception_cls: type[Exception],
+    ) -> None:
+        """Retry the Selenium exceptions wrapped by the real page API."""
+        driver._elements[LOCATOR] = FakeWebElement()
+        bound = BoundElement(page=mock_base_page, definition=make_defn())
+        with (
+            patch.object(
+                mock_base_page, "_perform_click", side_effect=[exception_cls(), None]
+            ) as click,
+            patch(f"{_MODULE}.time.sleep"),
+        ):
+            bound.click_retry(timeout=3)
+        assert click.call_count == 2
+        assert driver.execute_script.call_count == 2
+
+    def test_click_retry_does_not_retry_other_page_errors(
+        self, mock_base_page: BasePage, driver: FakeWebDriver
+    ) -> None:
+        """Propagate unrelated WebDriver errors without retrying."""
+        driver._elements[LOCATOR] = FakeWebElement()
+        bound = BoundElement(page=mock_base_page, definition=make_defn())
+        with patch.object(
+            mock_base_page, "_perform_click", side_effect=WebDriverException()
+        ) as click:
+            with pytest.raises(ElementInteractionError) as error:
+                bound.click_retry()
+        assert isinstance(error.value.__cause__, WebDriverException)
+        assert click.call_count == 1
+
+    def test_click_retry_propagates_second_failure(
+        self, mock_base_page: BasePage, driver: FakeWebDriver
+    ) -> None:
+        """Stop after one retry and retain the Selenium cause."""
+        driver._elements[LOCATOR] = FakeWebElement()
+        bound = BoundElement(page=mock_base_page, definition=make_defn())
+        with (
+            patch.object(
+                mock_base_page,
+                "_perform_click",
+                side_effect=ElementClickInterceptedException("still blocked"),
+            ) as click,
+            patch(f"{_MODULE}.time.sleep"),
+        ):
+            with pytest.raises(ElementInteractionError) as error:
+                bound.click_retry()
+        assert isinstance(error.value.__cause__, ElementClickInterceptedException)
+        assert "still blocked" in str(error.value.__cause__)
+        assert click.call_count == 2
 
     def test_hover_moves_to_element(
         self,

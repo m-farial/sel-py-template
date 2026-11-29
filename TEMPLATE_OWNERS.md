@@ -1,6 +1,6 @@
 # Template Ownership Guide
 
-This project uses [`sel_py_template`](https://github.com/m-farial/sel_py_template) as its upstream template.
+This project uses [`sel-py-template`](https://github.com/m-farial/sel-py-template) as its upstream template.
 
 To pull in template updates without merge conflicts, it is critical to understand
 which files are **template-owned** (never modify) and which are **user-owned** (yours to change).
@@ -90,7 +90,7 @@ class LoginPage(BasePage):
 
 ```bash
 # One-time setup (if you haven't done this yet)
-git remote add upstream https://github.com/m-farial/sel_py_template.git
+git remote add upstream https://github.com/m-farial/sel-py-template.git
 
 # Pull latest template changes
 git fetch upstream
@@ -100,10 +100,16 @@ git merge upstream/main
 Keeping project-specific files separate greatly reduces merge conflicts. Git can still
 require resolution when upstream changes overlap with local work or restructure files.
 
-If you ever see a merge conflict in a template-owned file, it means a modification
-was made to it in your project. Resolve it by accepting the upstream version:
+If you see a merge conflict in a template-owned file, review both versions before
+choosing a resolution. To accept the upstream version when it exists:
 
 ```bash
-git checkout --theirs src/sel_py_template/
-git add src/sel_py_template/
+git checkout --theirs path/to/conflicted-file
+git add path/to/conflicted-file
+```
+
+If upstream deleted the conflicted file, accept the deletion instead:
+
+```bash
+git rm path/to/conflicted-file
 ```
