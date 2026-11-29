@@ -28,6 +28,7 @@ def build_manager(
         browser="chrome",
         a11y_enabled=a11y_enabled,
         now=datetime(2026, 3, 6, 19, 18, 4),
+        run_id="test",
     )
 
 
@@ -39,7 +40,7 @@ def test_build_paths_with_daily_folder_and_timestamp(tmp_path: Path) -> None:
     )
 
     assert manager.paths.run_root == (
-        tmp_path / "artifacts" / "2026-03-06" / "run_191804"
+        tmp_path / "artifacts" / "2026-03-06" / "run_191804_test"
     )
     assert manager.paths.log_file.name == "chrome_test_run_19-18-04.log"
     assert manager.paths.pytest_html_report.name == "report.html"
@@ -57,11 +58,52 @@ def test_build_paths_without_daily_folder_or_timestamp(tmp_path: Path) -> None:
         timestamped_runs=False,
     )
 
-    assert manager.paths.run_root == tmp_path / "artifacts" / "run"
+    assert manager.paths.run_root == tmp_path / "artifacts" / "run_test"
     assert (
         manager.paths.log_file
         == manager.paths.run_root / "chrome_test_run_19-18-04.log"
     )
+
+
+@pytest.mark.parametrize("timestamped_runs", [True, False])
+def test_independent_runs_are_unique_at_same_time(
+    tmp_path: Path, timestamped_runs: bool
+) -> None:
+    """Keep simultaneous runs separate even with timestamping disabled."""
+    config = ArtifactConfig(base_dir=tmp_path, timestamped_runs=timestamped_runs)
+    now = datetime(2026, 3, 6, 19, 18, 4)
+    first = ArtifactManager(config, browser="chrome", now=now)
+    second = ArtifactManager(config, browser="chrome", now=now)
+    assert first.paths.run_root != second.paths.run_root
+    first.create_directories()
+    second.create_directories()
+    assert first.paths.log_file != second.paths.log_file
+
+
+def test_workers_use_separate_paths_with_collectable_screenshots(
+    tmp_path: Path,
+) -> None:
+    """Separate worker logs while keeping screenshots under the report root."""
+    config = ArtifactConfig(base_dir=tmp_path)
+    now = datetime(2026, 3, 6, 19, 18, 4)
+    controller = ArtifactManager(config, browser="chrome", now=now, run_id="shared")
+    workers = [
+        ArtifactManager(
+            config, browser="chrome", now=now, run_id="shared", worker_id=worker
+        )
+        for worker in ("gw0", "gw1")
+    ]
+    for worker in workers:
+        worker.create_directories()
+        assert worker.paths.run_root.parent.parent == controller.paths.run_root
+        assert (
+            worker.paths.failure_screenshots_dir.parent
+            == controller.paths.failure_screenshots_dir
+        )
+    assert workers[0].paths.log_file != workers[1].paths.log_file
+    assert workers[0].failure_screenshot_path("test") != workers[
+        1
+    ].failure_screenshot_path("test")
 
 
 def test_resolve_artifact_dir_handles_relative_and_absolute_paths(

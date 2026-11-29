@@ -169,7 +169,8 @@ class BasePage:
             self.logger.debug(
                 "Waiting for presence of locator=%s using timeout=%ss", locator, timeout
             )
-            element = self.wait.until(ec.presence_of_element_located(locator))
+            wait: WebDriverWait[WebDriver] = WebDriverWait(self.driver, timeout)
+            element = wait.until(ec.presence_of_element_located(locator))
             self.logger.debug("Element located successfully: %s", locator)
             return element
         except TimeoutException as e:

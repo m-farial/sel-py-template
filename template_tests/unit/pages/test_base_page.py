@@ -148,9 +148,20 @@ class TestWaitFor:
     def test_raises_element_not_found_on_timeout(
         self, mock_base_page: BasePage
     ) -> None:
-        mock_base_page.wait.until = MagicMock(side_effect=TimeoutException())  # type: ignore[method-assign]
-        with pytest.raises(ElementNotFoundError):
-            mock_base_page.wait_for(LOCATOR)
+        with patch(f"{_BASE_PAGE_MODULE}.WebDriverWait") as wait_cls:
+            wait_cls.return_value.until.side_effect = TimeoutException()
+            with pytest.raises(ElementNotFoundError):
+                mock_base_page.wait_for(LOCATOR)
+
+    def test_uses_each_call_timeout(self, mock_base_page: BasePage) -> None:
+        """Use the requested timeout for each independent wait."""
+        with patch(f"{_BASE_PAGE_MODULE}.WebDriverWait") as wait_cls:
+            mock_base_page.wait_for(LOCATOR, timeout=1)
+            mock_base_page.wait_for(LOCATOR, timeout=17)
+            assert [call.args for call in wait_cls.call_args_list] == [
+                (mock_base_page.driver, 1),
+                (mock_base_page.driver, 17),
+            ]
 
 
 # ===========================================================================

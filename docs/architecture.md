@@ -136,7 +136,7 @@ Key features:
 Artifacts are generated for every test run:
 
 ```text
-artifacts/YYYY-MM-DD/run_HHMMSS/
+artifacts/YYYY-MM-DD/run_HHMMSS_<unique-id>/
 ```
 
 Includes:
@@ -201,7 +201,7 @@ This allows accessibility testing to run alongside functional UI tests.
 Using `pytest-xdist`, tests can run in parallel:
 
 ```bash
-pytest -n auto
+poetry run pytest -n auto
 ```
 
 Design considerations:

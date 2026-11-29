@@ -56,7 +56,7 @@ def latest_run_dir(artifacts_root: Path) -> Path | None:
     Return the most recently modified run_* artifact directory.
 
     Expected layout:
-        artifacts/YYYY-MM-DD/run_HHMMSS/
+        artifacts/YYYY-MM-DD/run_HHMMSS_<unique-id>/
 
     Args:
         artifacts_root: Base artifacts directory.

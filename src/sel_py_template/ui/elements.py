@@ -15,7 +15,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.remote.webelement import WebElement
 from selenium.webdriver.support.ui import Select
 
-from ..pages.base_page import BasePage
+from ..pages.base_page import BasePage, ElementInteractionError
 
 Locator = tuple[str, str]
 
@@ -132,7 +132,16 @@ class BoundElement:
                 self.defn.name,
                 self.locator,
             )
-        except (ElementClickInterceptedException, StaleElementReferenceException):
+        except (
+            ElementClickInterceptedException,
+            StaleElementReferenceException,
+            ElementInteractionError,
+        ) as error:
+            if isinstance(error, ElementInteractionError) and not isinstance(
+                error.__cause__,
+                (ElementClickInterceptedException, StaleElementReferenceException),
+            ):
+                raise
             self.page.logger.warning(
                 "Click intercepted or stale for element name=%s locator=%s. Retrying once after backoff.",
                 self.defn.name,

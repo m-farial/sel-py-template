@@ -28,8 +28,8 @@ Designed for teams who want **clean tests**, **low flake**, and **minimal Seleni
 
 ```python
 from selenium.webdriver.common.by import By
-from pages.base_page import BasePage
-from elements import Element, ElementType
+from sel_py_template.pages.base_page import BasePage
+from sel_py_template.ui.elements import Element, ElementType
 
 
 class LoginPage(BasePage):

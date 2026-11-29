@@ -209,7 +209,7 @@ Every test run generates a self-contained output folder:
 ```text
 artifacts/
 └── YYYY-MM-DD/
-    └── run_HHMMSS/
+    └── run_HHMMSS_<unique-id>/
         ├── chrome_test_run_HH-MM-SS.log
         ├── pytest_html/
         │   ├── report.html
@@ -223,6 +223,15 @@ artifacts/
 ```
 
 Benefits: easy debugging, CI artifact upload, historical test tracking.
+Parallel workers write logs and other worker artifacts under `workers/gwN/` within
+the run; the combined HTML report remains in the run's `pytest_html/` directory.
+Absolute extra-artifact paths remain shared if configured.
+Screenshot paths in `final_report.json` are relative to its containing
+`pytest_html` directory; results without a screenshot use `null`.
+`pytest-html-plus` currently stores xdist worker JSON in a shared
+`.pytest_worker_jsons` directory. Run parallel pytest sessions from separate
+working directories, using a fresh directory for each run, to avoid mixed or
+stale reports.
 
 ---
 
@@ -232,7 +241,7 @@ Integrated with [pytest-a11y](https://github.com/m-farial/pytest-a11y) for
 axe-core accessibility scans alongside your UI tests:
 
 ```bash
-pytest --a11y
+poetry run pytest --a11y
 ```
 
 Generates accessibility reports in `artifacts/.../a11y/`.
@@ -319,9 +328,12 @@ HTML + JSON accessibility reports
 ```bash
 poetry install
 poetry run pytest
-poetry run poe fmt-lint
+poetry run poe check
 poetry run poe coverage
 ```
+
+`poe check` formats files and applies lint fixes before type-checking. For a
+non-modifying lint check, use `poetry run poe lint-check`.
 
 ---
 

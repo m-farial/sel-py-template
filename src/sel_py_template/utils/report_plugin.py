@@ -240,12 +240,23 @@ class ReportPlugin:
                         item.name,
                         timestamp,
                     )
-                    driver.save_screenshot(str(screenshot_path))
-                    report._screenshot_path = str(screenshot_path).replace("\\", "/")
-                    self.session_logger.info(
-                        ">> Screenshot saved to: %s",
-                        report._screenshot_path,
-                    )
+                    try:
+                        if driver.save_screenshot(str(screenshot_path)):
+                            report._screenshot_path = str(screenshot_path).replace(
+                                "\\", "/"
+                            )
+                            self.session_logger.info(
+                                ">> Screenshot saved to: %s",
+                                report._screenshot_path,
+                            )
+                        else:
+                            self.session_logger.warning(
+                                "Failed to save screenshot: %s", screenshot_path
+                            )
+                    except Exception as error:
+                        self.session_logger.warning(
+                            "Failed to capture screenshot: %s", error
+                        )
 
                 log_path = self.artifact_manager.failure_log_path(item.name, timestamp)
                 with log_path.open("w", encoding="utf-8") as file_handle:

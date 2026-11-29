@@ -18,9 +18,12 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from configparser import ConfigParser
+from datetime import datetime
+import json
 import logging
 from pathlib import Path
 import sys
+from typing import Any
 
 import pytest
 from selenium import webdriver
@@ -96,13 +99,54 @@ def _build_artifact_manager(config: pytest.Config, browser: str) -> ArtifactMana
         base_dir=Path(config.getoption("--artifacts-dir")),
         extra_artifacts=_resolve_extra_artifacts(config),
     )
+    worker_input = getattr(config, "workerinput", None)
     artifact_manager = ArtifactManager(
         artifact_config,
         browser=browser,
         a11y_enabled=bool(getattr(config.option, "a11y", False)),
+        now=datetime.fromisoformat(worker_input["artifact_time"])
+        if worker_input
+        else None,
+        run_id=worker_input["artifact_run_id"] if worker_input else None,
+        worker_id=worker_input["workerid"] if worker_input else None,
     )
     artifact_manager.create_directories()
     return artifact_manager
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: Any) -> None:
+    """Share the controller's run identity with each xdist worker."""
+    manager: ArtifactManager = node.config._artifact_manager
+    node.workerinput["artifact_time"] = manager.now.isoformat()
+    node.workerinput["artifact_run_id"] = manager.run_id
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_sessionfinish(
+    session: pytest.Session, exitstatus: int
+) -> Generator[None, None, None]:
+    """Make JSON screenshot paths point to the copies retained by the HTML report."""
+    yield
+    config = session.config
+    if hasattr(config, "workerinput") or not hasattr(config, "_json_reporter"):
+        return
+
+    report_dir = Path(config.getoption("--html-output"))
+    report_path = report_dir / config.getoption("--json-report")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    for result in report["results"]:
+        screenshot = result.get("screenshot")
+        if not screenshot or Path(screenshot).suffix.lower() != ".png":
+            result["screenshot"] = None
+            continue
+        retained = Path("screenshots") / Path(screenshot).name
+        if not (report_dir / retained).is_file():
+            raise FileNotFoundError(
+                f"Report screenshot not found: {report_dir / retained}"
+            )
+        result["screenshot"] = retained.as_posix()
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
 def _parse_extra_artifact(value: str) -> tuple[str, str]:
@@ -418,29 +462,6 @@ def driver(
             driver_instance.quit()
         except Exception as error:
             logger.warning("Error closing browser: %s", error)
-
-
-@pytest.fixture(scope="function", autouse=True)
-def _capture_screenshot_on_failure(
-    request: pytest.FixtureRequest,
-    driver: WebDriver,
-) -> Generator[None, None, None]:
-    """Capture a screenshot after a test fails when report call info is available."""
-    yield
-
-    if hasattr(request.node, "rep_call"):
-        call_info: pytest.CallInfo[object] | None = request.node.rep_call
-        if call_info is not None and call_info.excinfo is not None:
-            try:
-                artifact_manager: ArtifactManager = request.config._artifact_manager  # type: ignore[attr-defined]
-                screenshot_path = artifact_manager.failure_screenshot_path(
-                    request.node.name,
-                    "FAILED",
-                )
-                driver.save_screenshot(str(screenshot_path))
-                logger.info("📸 Screenshot saved: %s", screenshot_path)
-            except Exception as error:
-                logger.warning("⚠️  Failed to capture screenshot: %s", error)
 
 
 @pytest.fixture(scope="function")

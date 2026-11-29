@@ -16,7 +16,7 @@ poetry run pytest
 
 ## Interactive Mode
 
-Run tests with interactive debugging enabled:
+Run tests with a visible browser window:
 
 ```bash
 poetry run pytest --interactive
@@ -87,7 +87,7 @@ poetry run pytest -v
 ## Run Specific Tests
 
 ```bash
-poetry run pytest tests/test_login.py
+poetry run pytest template_tests/unit/pages/test_base_page.py
 ```
 
 ---
