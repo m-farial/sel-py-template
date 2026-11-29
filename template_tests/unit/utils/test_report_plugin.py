@@ -726,11 +726,11 @@ class TestReportPluginHooks:
         driver.save_screenshot.assert_not_called()
         assert Path(report._log_file).exists()
 
-    def test_pytest_runtest_makereport_failure_skips_screenshot_when_html_output_set(
+    def test_pytest_runtest_makereport_failure_captures_screenshot_when_html_output_set(
         self,
         tmp_path: Path,
     ) -> None:
-        """Skip manual screenshot capture when html_output is configured."""
+        """Capture a screenshot when no HTML plugin is registered."""
         artifact_manager = build_artifact_manager(tmp_path)
         artifact_manager.create_directories()
         config = build_config()
@@ -773,7 +773,7 @@ class TestReportPluginHooks:
 
         drive_hookwrapper(plugin.pytest_runtest_makereport(item, MagicMock()), outcome)
 
-        driver.save_screenshot.assert_not_called()
+        driver.save_screenshot.assert_called_once()
         assert Path(report._log_file).exists()
 
     @patch("sel_py_template.utils.report_plugin.datetime")

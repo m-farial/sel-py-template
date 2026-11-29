@@ -219,13 +219,8 @@ class ReportPlugin:
                 if config:
                     pm = getattr(config, "pluginmanager", None)
                     html_plus_enabled = bool(
-                        (
-                            pm
-                            and (
-                                pm.hasplugin("pytest_html_plus") or pm.hasplugin("html")
-                            )
-                        )
-                        or getattr(config.option, "html_output", None)
+                        pm
+                        and (pm.hasplugin("pytest_html_plus") or pm.hasplugin("html"))
                     )
 
                 self.session_logger.debug(

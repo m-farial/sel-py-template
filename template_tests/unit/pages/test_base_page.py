@@ -163,6 +163,14 @@ class TestWaitFor:
                 (mock_base_page.driver, 17),
             ]
 
+    def test_uses_page_default_when_timeout_omitted(
+        self, mock_base_page: BasePage
+    ) -> None:
+        """Keep the page constructor timeout as the default."""
+        with patch(f"{_BASE_PAGE_MODULE}.WebDriverWait") as wait_cls:
+            mock_base_page.wait_for(LOCATOR)
+            wait_cls.assert_called_once_with(mock_base_page.driver, BASE_TIMEOUT)
+
 
 # ===========================================================================
 # wait_for_element_to_disappear

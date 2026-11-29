@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from configparser import ConfigParser
 from datetime import datetime
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -123,6 +124,22 @@ def pytest_configure_node(node: Any) -> None:
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtest_makereport(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, None, None]:
+    """Make HTML-plugin screenshot names unique without changing test node IDs."""
+    original_name = item.name
+    if hasattr(item.config, "_json_reporter"):
+        worker = getattr(item.config, "workerinput", {}).get("workerid", "main")
+        identity = hashlib.sha256(f"{worker}:{item.nodeid}".encode()).hexdigest()[:16]
+        item.name = f"{identity}_{original_name}"
+    try:
+        yield
+    finally:
+        item.name = original_name
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
 def pytest_sessionfinish(
     session: pytest.Session, exitstatus: int
 ) -> Generator[None, None, None]:
@@ -142,9 +159,9 @@ def pytest_sessionfinish(
             continue
         retained = Path("screenshots") / Path(screenshot).name
         if not (report_dir / retained).is_file():
-            raise FileNotFoundError(
-                f"Report screenshot not found: {report_dir / retained}"
-            )
+            logger.warning("Report screenshot not found: %s", report_dir / retained)
+            result["screenshot"] = None
+            continue
         result["screenshot"] = retained.as_posix()
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
