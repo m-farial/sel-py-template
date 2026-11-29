@@ -36,7 +36,11 @@ from selenium.webdriver.firefox.options import Options as FirefoxOptions
 from selenium.webdriver.firefox.service import Service as FirefoxService
 from selenium.webdriver.remote.webdriver import WebDriver
 
-from sel_py_template.utils.artifact_manager import ArtifactConfig, ArtifactManager
+from sel_py_template.utils.artifact_manager import (
+    ArtifactConfig,
+    ArtifactManager,
+    limit_artifact_name,
+)
 from sel_py_template.utils.logger_util import LoggerFactory
 from sel_py_template.utils.report_plugin import ReportPlugin
 
@@ -44,6 +48,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 _PROJECT_SETTINGS_FILENAME = "project_settings.ini"
 _PROJECT_SETTINGS_SECTION = "sel_py_template"
+_SCREENSHOT_FILENAME_SUFFIX = "_failure.png"
 
 
 def add_stream_handler(
@@ -132,7 +137,12 @@ def pytest_runtest_makereport(
     if hasattr(item.config, "_json_reporter"):
         worker = getattr(item.config, "workerinput", {}).get("workerid", "main")
         identity = hashlib.sha256(f"{worker}:{item.nodeid}".encode()).hexdigest()[:16]
-        item.name = f"{identity}_{original_name}"
+        item.name = limit_artifact_name(
+            original_name,
+            Path(item.config.getoption("--screenshots")),
+            _SCREENSHOT_FILENAME_SUFFIX,
+            prefix=f"{identity}_",
+        )
     try:
         yield
     finally:
@@ -150,7 +160,9 @@ def pytest_sessionfinish(
         return
 
     report_dir = Path(config.getoption("--html-output"))
-    report_path = report_dir / config.getoption("--json-report")
+    report_path = report_dir / (
+        config.getoption("--json-report") or "final_report.json"
+    )
     report = json.loads(report_path.read_text(encoding="utf-8"))
     for result in report["results"]:
         screenshot = result.get("screenshot")

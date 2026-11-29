@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from datetime import datetime
+import hashlib
 import json
 import logging
 import logging.config
@@ -231,8 +232,9 @@ class ReportPlugin:
                 )
 
                 if driver and not html_plus_enabled:
+                    identity = hashlib.sha256(report.nodeid.encode()).hexdigest()[:16]
                     screenshot_path = self.artifact_manager.failure_screenshot_path(
-                        item.name,
+                        f"{identity}_{report.nodeid}",
                         timestamp,
                     )
                     try:

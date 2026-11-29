@@ -101,9 +101,15 @@ Keeping project-specific files separate greatly reduces merge conflicts. Git can
 require resolution when upstream changes overlap with local work or restructure files.
 
 If you see a merge conflict in a template-owned file, review both versions before
-choosing a resolution. To accept the upstream version for a conflicted file:
+choosing a resolution. To accept the upstream version when it exists:
 
 ```bash
 git checkout --theirs path/to/conflicted-file
 git add path/to/conflicted-file
+```
+
+If upstream deleted the conflicted file, accept the deletion instead:
+
+```bash
+git rm path/to/conflicted-file
 ```

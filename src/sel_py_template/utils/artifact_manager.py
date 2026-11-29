@@ -2,8 +2,36 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+import hashlib
 from pathlib import Path
+import sys
 from uuid import uuid4
+
+_MAX_FILENAME_BYTES = 255
+_WINDOWS_MAX_PATH_UNITS = 259
+
+
+def limit_artifact_name(
+    name: str, directory: Path, suffix: str, *, prefix: str = ""
+) -> str:
+    """Limit a filename's readable part while retaining a unique identity."""
+    limit = _MAX_FILENAME_BYTES
+    if sys.platform == "win32":
+        directory_units = len(str(directory.resolve()).encode("utf-16-le")) // 2
+        limit = min(limit, _WINDOWS_MAX_PATH_UNITS - directory_units - 1)
+    encoded_name = name.encode("utf-8")
+    available = limit - len((prefix + suffix).encode("utf-8"))
+    if available < 0:
+        raise OSError(f"Artifact directory or filename suffix is too long: {directory}")
+    if len(encoded_name) > available and not prefix:
+        prefix = hashlib.sha256(encoded_name).hexdigest()[:16] + "_"
+        available -= len(prefix)
+        if available < 0:
+            raise OSError(
+                f"Artifact directory is too long for a unique name: {directory}"
+            )
+    # Ignore only a partial UTF-8 character at the truncation boundary.
+    return prefix + encoded_name[:available].decode("utf-8", errors="ignore")
 
 
 @dataclass(slots=True)
@@ -257,7 +285,13 @@ class ArtifactManager:
     ) -> Path:
         """Return the failure screenshot path for a given test."""
         suffix = f"_{timestamp}" if timestamp else ""
-        filename = f"{self.sanitize_nodeid(nodeid)}{suffix}.png"
+        suffix += ".png"
+        filename = (
+            limit_artifact_name(
+                self.sanitize_nodeid(nodeid), self.paths.failure_screenshots_dir, suffix
+            )
+            + suffix
+        )
         return self.paths.failure_screenshots_dir / filename
 
     def failure_log_path(self, nodeid: str, timestamp: str | None = None) -> Path:
@@ -267,7 +301,13 @@ class ArtifactManager:
         to discover next to the main session log.
         """
         suffix = f"_{timestamp}" if timestamp else ""
-        filename = f"{self.sanitize_nodeid(nodeid)}{suffix}_failure.log"
+        suffix += "_failure.log"
+        filename = (
+            limit_artifact_name(
+                self.sanitize_nodeid(nodeid), self.paths.run_root, suffix
+            )
+            + suffix
+        )
         return self.paths.run_root / filename
 
     def get_extra_dir(self, name: str, create: bool = True) -> Path:

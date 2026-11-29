@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from sel_py_template.utils.artifact_manager import ArtifactConfig, ArtifactManager
+from sel_py_template.utils import artifact_manager
+from sel_py_template.utils.artifact_manager import (
+    ArtifactConfig,
+    ArtifactManager,
+    limit_artifact_name,
+)
 
 
 def build_manager(
@@ -246,6 +251,48 @@ def test_failure_artifact_paths_include_optional_timestamp(tmp_path: Path) -> No
         )
         == manager.paths.run_root / "tests_test_example.py__test_demo_STAMP_failure.log"
     )
+
+
+def test_long_failure_artifact_names_are_bounded_and_distinct(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep long fallback screenshot and log names unique within the byte limit."""
+    manager = build_manager(tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(artifact_manager.sys, "platform", "linux")
+        for get_path in (manager.failure_screenshot_path, manager.failure_log_path):
+            first = get_path("x" * 300 + "a", "STAMP")
+            second = get_path("x" * 300 + "b", "STAMP")
+            assert len(first.name.encode("utf-8")) == 255
+            assert first != second
+
+        name = limit_artifact_name(
+            "t" + "\u00e9" * 150, tmp_path, "_failure.png", prefix="a" * 16 + "_"
+        )
+        assert len((name + "_failure.png").encode("utf-8")) <= 255
+        assert name.endswith("\u00e9")
+
+
+def test_windows_artifact_path_limit_and_unusable_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Account for Windows full-path limits and reject paths with no room."""
+    with monkeypatch.context() as patch:
+        patch.setattr(artifact_manager.sys, "platform", "win32")
+        name = limit_artifact_name("x" * 300, tmp_path, ".png", prefix="id_")
+        assert len(str(tmp_path / (name + ".png")).encode("utf-16-le")) // 2 <= 259
+        with pytest.raises(OSError, match="too long"):
+            limit_artifact_name("x", tmp_path / ("d" * 260), ".png")
+
+
+def test_artifact_name_rejects_suffix_without_room_for_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report a path that cannot accommodate a unique truncated name."""
+    with monkeypatch.context() as patch:
+        patch.setattr(artifact_manager.sys, "platform", "linux")
+        with pytest.raises(OSError, match="too long for a unique name"):
+            limit_artifact_name("x" * 20, tmp_path, "s" * 240)
 
 
 def test_get_extra_dir_and_file_create_parent_paths(tmp_path: Path) -> None:
