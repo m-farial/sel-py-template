@@ -1,18 +1,12 @@
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-_ROOT_CONFTEST = Path(__file__).resolve().parents[2] / "conftest.py"
-_SPEC = importlib.util.spec_from_file_location("root_conftest", _ROOT_CONFTEST)
-if _SPEC is None or _SPEC.loader is None:
-    raise RuntimeError(f"Unable to load root pytest configuration: {_ROOT_CONFTEST}")
-project_conftest = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(project_conftest)
+from sel_py_template import pytest_plugin as project_conftest
 
 
 def _config(

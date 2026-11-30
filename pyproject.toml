@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry]
 name = "sel-py-template"
-version = "1.0.0"
+version = "2.0.0"
 description = "Selenium Python Template."
 readme = "README.md"
 authors = ["Farial Mahbub <mahbub.farial@gmail.com>"]
@@ -14,19 +14,24 @@ keywords = ["selenium", "testing", "python", "automation"]
 [tool.poetry.dependencies]
 python = "^3.10"
 selenium = ">=4.44.0,<5.0.0"
-webdriver-manager = "==4.1.1"
-pytest-a11y = {git = "https://github.com/m-farial/pytest-a11y.git", tag = "v1.0.0"}
+webdriver-manager = ">=4.1.1,<5.0.0"
+pytest = "^9.1.1"
+pytest-html-plus = "^1.1.0"
+dulwich = "^1.1.0"
+pytest-a11y = {git = "https://github.com/m-farial/pytest-a11y.git", tag = "v1.0.0", optional = true}
+pytest-xdist = {version = "^3.8.0", optional = true}
 
 # Template-owned package
 [[tool.poetry.packages]]
 include = "sel_py_template"
 from = "src"
 
-# User-owned pages package — downstream projects add their page objects here.
-# This is registered separately so both packages are importable after install.
-[[tool.poetry.packages]]
-include = "pages"
-from = "src"
+[tool.poetry.extras]
+a11y = ["pytest-a11y"]
+parallel = ["pytest-xdist"]
+
+[tool.poetry.plugins.pytest11]
+"sel_py_template.pytest_plugin" = "sel_py_template.pytest_plugin"
 
 [tool.ruff]
 line-length = 88
@@ -111,13 +116,13 @@ source = ["sel_py_template"]
 omit = [
     "tests/*",
     "src/sel_py_template/__init__.py",
+    "src/sel_py_template/pytest_plugin.py",
 ]
 
 [tool.coverage.report]
 fail_under = 100
 
 [tool.poetry.group.dev.dependencies]
-pytest = "^9.1.1"
 black = "^26.3.1"
 isort = ">=8.0.1,<10.0.0"
 ruff = "*"
@@ -126,15 +131,9 @@ safety = "^3.8.1"
 detect-secrets = "^1.5.0"
 pre-commit = "^4.6.0"
 poethepoet = ">=0.46,<0.50"
-pytest-xdist = "^3.8.0"
-pytest-html-plus = "^1.1.0"
 pytest-cov = "^7.1.0"
-dulwich = "^1.1.0"
 urllib3 = "^2.6.3"
 authlib = "^1.7.2"
-
-[tool.poetry.scripts]
-fmt-lint = "scripts.fmt_lint:main"
 
 [tool.poe.tasks.clean]
 cmd = "python scripts/clear_cache.py"
