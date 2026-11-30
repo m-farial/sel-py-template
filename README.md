@@ -36,7 +36,7 @@ Key engineering concepts:
 ```bash
 git clone https://github.com/m-farial/sel-py-template
 cd sel-py-template
-poetry install
+poetry install --all-extras
 poetry run pytest
 ```
 
@@ -45,6 +45,47 @@ Run interactively (visible browser window):
 ```bash
 poetry run pytest --interactive
 ```
+
+## Choose an integration mode
+
+Use **one** mode in a project and virtual environment:
+
+1. **Installed package:** add the template as a Git dependency in the
+   downstream project's own `pyproject.toml`, using a published tag or a commit:
+
+   ```toml
+   [tool.poetry.dependencies]
+   sel-py-template = { git = "https://github.com/m-farial/sel-py-template.git", rev = "<tag-or-commit>", extras = ["a11y", "parallel"] }
+   ```
+
+   Run `poetry install` in that project. The installed pytest entry point loads
+   the plugin automatically; do not register it in the downstream `conftest.py`.
+   Omit either extra if it is not needed. Version 2.0.0 must be released or a
+   commit containing these changes must be available before it can be installed
+   from Git.
+
+2. **Copied source:** copy `src/sel_py_template/` into the downstream project
+   and install its runtime dependencies separately. Ensure `src` is on Python's
+   import path, for example in the downstream project's `pyproject.toml`:
+
+   ```toml
+   [tool.pytest.ini_options]
+   pythonpath = ["src"]
+   ```
+
+   Add this to the downstream root `conftest.py`:
+
+   ```python
+   pytest_plugins = ("sel_py_template.pytest_plugin",)
+   ```
+
+   Do not install the `sel-py-template` distribution in that environment. Install
+   pytest, Selenium, webdriver-manager, pytest-html-plus, and dulwich using the
+   runtime constraints in this repository's `pyproject.toml`. Install
+   pytest-a11y and pytest-xdist separately if needed.
+
+Both modes provide the same shared fixtures and options. Application page
+objects, tests, and their configuration remain downstream-owned.
 
 ---
 
@@ -73,14 +114,15 @@ sel-py-template/
 │
 ├── tests/                      ✅ USER OWNED — add your project tests here
 │
-├── conftest.py                 🔒 TEMPLATE OWNED — browser fixtures, CI config
+├── conftest.py                 ✅ USER OWNED — project-specific pytest hooks
 ├── project_settings.ini        ✅ USER OWNED — ignored local report/artifact settings
 ├── pyproject.toml              🔒 TEMPLATE OWNED — build and tooling config
 └── TEMPLATE_OWNERS.md          📖 Full ownership reference and update guide
 ```
 
 > See `TEMPLATE_OWNERS.md` for a complete breakdown of which files are safe to modify
-> and which are owned by the template.
+> and which are owned by the template. In an installed downstream project,
+> `pyproject.toml` is project-owned.
 
 ---
 
@@ -167,9 +209,9 @@ Supported browsers: `chrome`, `firefox`, `edge`.
 
 ## ⚙️ Configuration
 
-Pytest's shared configuration stays in `pyproject.toml`, so the template's markers,
-test discovery, and defaults continue to work in downstream projects. To configure a
-project without creating an upstream merge conflict, copy the example local settings:
+The installed plugin registers the shared fixtures, options, and markers.
+Each downstream project owns its pytest configuration and test discovery.
+To configure reports, copy the example local settings:
 
 ```ini
 # project_settings.ini (gitignored)
@@ -188,8 +230,8 @@ cp project_settings.ini.example project_settings.ini
 `poetry run pytest` runs both the framework's `template_tests/` and your project's
 `tests/`. Run either directory explicitly when you only want one suite.
 
-All browser options, artifact paths, and CI behaviour are controlled via
-`conftest.py` (template-owned) and can be overridden via CLI flags:
+Browser options, artifact paths, and CI behaviour are supplied by the
+`sel_py_template.pytest_plugin` module and can be overridden via CLI flags:
 
 | Flag | Default | Description |
 |---|---|---|
@@ -232,19 +274,24 @@ Screenshot paths in `final_report.json` are relative to its containing
 `.pytest_worker_jsons` directory. Run parallel pytest sessions from separate
 working directories, using a fresh directory for each run, to avoid mixed or
 stale reports.
+The framework's session log summary does not aggregate xdist worker outcomes;
+use pytest's result and the report from a fresh run for parallel results.
 
 ---
 
 ## ♿ Accessibility Testing (pytest-a11y)
 
-Integrated with [pytest-a11y](https://github.com/m-farial/pytest-a11y) for
-axe-core accessibility scans alongside your UI tests:
+The optional `a11y` extra installs [pytest-a11y](https://github.com/m-farial/pytest-a11y)
+for axe-core accessibility scans. Tests must explicitly call `axe.run()`; the
+flag alone does not scan pages:
 
 ```bash
 poetry run pytest --a11y
 ```
 
-Generates accessibility reports in `artifacts/.../a11y/`.
+Configured scans generate accessibility reports in `artifacts/.../a11y/`. The
+template's integration tests skip their a11y-marked tests without `--a11y`;
+downstream projects can define their own opt-in policy.
 
 ---
 
@@ -264,16 +311,18 @@ jobs:
         with:
           python-version: "3.10"
       - run: pip install poetry
-      - run: poetry install
+      - run: poetry install --all-extras
       - run: poetry run pytest --all-browsers -n auto
 ```
 
 ---
 
-## 🔄 Pulling Template Updates
+## 🔄 Updating the Template
 
-This project is designed so that downstream projects can pull framework updates
-from the template without merge conflicts.
+In installed mode, update the pinned Git tag or commit and refresh the downstream
+lock file. In copied-source mode, review changes to `src/sel_py_template/` and
+copy them into your project. Projects with shared Git ancestry may instead
+integrate upstream changes:
 
 **One-time setup:**
 ```bash
@@ -286,9 +335,8 @@ git fetch upstream
 git merge upstream/main
 ```
 
-Keeping changes in user-owned locations (`src/pages/`, `tests/`, and the ignored
-`project_settings.ini`) greatly reduces merge conflicts. As with any Git merge,
-upstream restructures or overlapping edits can still require resolution.
+Do not blindly merge unrelated Git histories. Even with shared ancestry, review
+upstream changes and resolve overlapping edits or restructuring.
 
 See `TEMPLATE_OWNERS.md` for the full ownership map and conflict resolution guide.
 
@@ -326,7 +374,7 @@ HTML + JSON accessibility reports
 ## 🛠 Development
 
 ```bash
-poetry install
+poetry install --all-extras
 poetry run pytest
 poetry run poe check
 poetry run poe coverage
@@ -334,6 +382,8 @@ poetry run poe coverage
 
 `poe check` formats files and applies lint fixes before type-checking. For a
 non-modifying lint check, use `poetry run poe lint-check`.
+The 100% unit coverage gate measures the existing framework modules; the pytest
+plugin is exercised separately by integration and package-mode tests.
 
 ---
 

@@ -1,9 +1,8 @@
 # Template Ownership Guide
 
-This project uses [`sel-py-template`](https://github.com/m-farial/sel-py-template) as its upstream template.
-
-To pull in template updates without merge conflicts, it is critical to understand
-which files are **template-owned** (never modify) and which are **user-owned** (yours to change).
+[`sel-py-template`](https://github.com/m-farial/sel-py-template) supports an
+installed package or copied framework source. Choose one mode per project
+environment; both provide the same pytest plugin and framework API.
 
 ---
 
@@ -23,9 +22,9 @@ repo root/
  ┣ examples/                   📖 TEMPLATE OWNED — reference only, do not edit
  ┃ ┗ example_page.py
  ┣ tests/                      ✅ USER OWNED — add your tests here
- ┣ conftest.py                 🔒 TEMPLATE OWNED — never modify
+ ┣ conftest.py                 ✅ USER OWNED — project hooks and fixtures
  ┣ project_settings.ini        ✅ USER OWNED — ignored local report/artifact settings
- ┣ pyproject.toml              🔒 TEMPLATE OWNED — never modify
+ ┣ pyproject.toml              ✅ USER OWNED in downstream projects
  ┗ TEMPLATE_OWNERS.md         📖 This file
 ```
 
@@ -35,12 +34,12 @@ repo root/
 
 | Path | Reason |
 |---|---|
-| `src/sel_py_template/` | Core framework — updated by template releases |
-| `conftest.py` | Browser fixtures, artifact management, CI config |
-| `pyproject.toml` | Build and tooling config |
+| `src/sel_py_template/` | Core framework and pytest plugin in copied-source mode |
 | `examples/` | Reference examples — updated alongside template |
 
-Modifying any of these files will cause **merge conflicts** when you pull upstream updates.
+Installed projects get framework files from the dependency rather than keeping a
+copy. Avoid modifying copied framework files so updates can be reviewed and
+applied cleanly.
 
 ---
 
@@ -50,7 +49,39 @@ Modifying any of these files will cause **merge conflicts** when you pull upstre
 |---|---|
 | `src/pages/` | Your Page Object Model classes |
 | `tests/` | Your test files and fixtures |
+| `conftest.py` | Project-specific pytest hooks and fixtures |
+| `pyproject.toml` | Downstream project metadata, dependencies, and test configuration |
 | `project_settings.ini` | Local `report_title` and `extra_artifacts` settings (copy the example file) |
+
+---
+
+## Choose One Integration Mode
+
+- **Installed:** depend on a pinned Git tag or commit and let the installed
+  pytest entry point load the plugin. Do not copy the framework or explicitly
+  register the plugin. Select the `a11y` and `parallel` extras when needed.
+- **Copied:** copy `src/sel_py_template/`, install its runtime dependencies
+  separately, add `src` to pytest's Python path, and register
+  `pytest_plugins = ("sel_py_template.pytest_plugin",)` in root `conftest.py`.
+  Do not install the template distribution in that environment.
+
+See the [README](./README.md#choose-an-integration-mode) for installation details.
+
+## Migrating From Version 1
+
+1. Keep project pages, tests, settings, and custom pytest hooks.
+2. Replace the old template-owned root `conftest.py` with a project-owned file.
+   The shared hooks and fixtures are now in `sel_py_template.pytest_plugin`.
+3. Choose installed or copied mode above. In installed mode, remove the old
+   vendored framework and add the Git dependency to the downstream project's
+   own dependency manifest. In copied mode, update the copied framework and
+   explicitly register its plugin.
+4. Declare project-specific dependencies, tooling, pytest discovery, and
+   markers in the downstream project's own configuration. Select the optional
+   `a11y` and `parallel` dependencies where needed.
+5. Run the downstream functional, browser, report, and accessibility tests before
+   adopting the new version. Version 2.0.0 must be released or a suitable commit
+   published before installing it from Git.
 
 ---
 
@@ -86,30 +117,9 @@ class LoginPage(BasePage):
 
 ---
 
-## Pulling Template Updates
+## Updating the Template
 
-```bash
-# One-time setup (if you haven't done this yet)
-git remote add upstream https://github.com/m-farial/sel-py-template.git
-
-# Pull latest template changes
-git fetch upstream
-git merge upstream/main
-```
-
-Keeping project-specific files separate greatly reduces merge conflicts. Git can still
-require resolution when upstream changes overlap with local work or restructure files.
-
-If you see a merge conflict in a template-owned file, review both versions before
-choosing a resolution. To accept the upstream version when it exists:
-
-```bash
-git checkout --theirs path/to/conflicted-file
-git add path/to/conflicted-file
-```
-
-If upstream deleted the conflicted file, accept the deletion instead:
-
-```bash
-git rm path/to/conflicted-file
-```
+In installed mode, update the pinned tag or commit and lock file. In copied
+mode, review and integrate changes to the framework source. A Git merge is an
+option only when histories share an appropriate ancestor; do not blindly merge
+unrelated histories. Review overlapping edits and upstream restructuring.

@@ -52,7 +52,7 @@ jobs:
             ${{ runner.os }}-poetry-
 
       - name: Install dependencies with Poetry
-        run: poetry install --no-root --no-interaction
+        run: poetry install --all-extras --no-interaction
 
       - name: Run unit tests with coverage
         env:
@@ -150,7 +150,7 @@ jobs:
             ${{ runner.os }}-poetry-
 
       - name: Install dependencies with Poetry
-        run: poetry install --no-root --no-interaction
+        run: poetry install --all-extras --no-interaction
 
       - name: Set up Chrome
         uses: browser-actions/setup-chrome@v2
@@ -176,3 +176,60 @@ jobs:
             artifacts/
           if-no-files-found: ignore
           retention-days: 7
+
+  package-modes:
+    name: Package mode - ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [installed, copied, mixed]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Build wheel and create clean environment
+        run: |
+          python -m pip install poetry==2.2.1
+          poetry build --format wheel
+          python -c "from pathlib import Path; from zipfile import ZipFile; z = ZipFile(next(Path('dist').glob('*.whl'))); n = z.namelist(); assert 'sel_py_template/pytest_plugin.py' in n; assert 'sel_py_template/py.typed' in n; assert not any(p.startswith('pages/') for p in n)"
+          python -m venv "$RUNNER_TEMP/package-env"
+          echo "$RUNNER_TEMP/package-env/bin" >> "$GITHUB_PATH"
+
+      - name: Install wheel without extras
+        run: python -m pip install dist/*.whl
+
+      - name: Verify installed mode and optional dependencies
+        if: matrix.mode == 'installed'
+        run: |
+          python -c "import importlib.util; assert importlib.util.find_spec('pytest_a11y') is None; assert importlib.util.find_spec('xdist') is None"
+          python -m pytest template_tests/integration/test_pytest_plugin_modes.py::test_installed_plugin_loads_automatically
+
+      - name: Verify optional extras
+        if: matrix.mode == 'installed'
+        run: |
+          wheel=$(echo dist/*.whl)
+          python -m pip install "${wheel}[a11y,parallel]"
+          python -m pytest template_tests/integration/test_a11y.py::TestA11y::test_a11y_detects_known_violation --browser chrome --a11y
+          python -m pytest template_tests/integration/test_pytest_plugin_modes.py::test_installed_plugin_loads_automatically -n 2
+
+      - name: Verify copied mode without installed package
+        if: matrix.mode == 'copied'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/src
+        run: |
+          python -m pip uninstall -y sel-py-template
+          python -m pytest template_tests/integration/test_pytest_plugin_modes.py::test_copied_plugin_loads_explicitly
+
+      - name: Verify mixed modes are rejected
+        if: matrix.mode == 'mixed'
+        run: |
+          python -m pytest \
+            template_tests/integration/test_pytest_plugin_modes.py::test_duplicate_registration_fails_with_guidance \
+            template_tests/integration/test_pytest_plugin_modes.py::test_installed_entry_point_rejects_shadowing_copy
